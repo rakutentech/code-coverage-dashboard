@@ -1,0 +1,23 @@
+server/services/upload_service.go
+  s_b35bf394e44d5d::t_d6c173c9742f6e 5,10-11,37-46,49-53,57-80,82,92-96,101
+server/services/upload_service_test.go
+  s_b35bf394e44d5d::t_d8d7e9e1eae696 45-64
+server/services/github_oauth_service.go
+  s_b35bf394e44d5d::t_d6c173c9742f6e 10-12,25-29,41-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3361628fbe6d57612a6c1afb5a78a0c928e34742",
+  "prompts": {},
+  "sessions": {
+    "s_b35bf394e44d5d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "599352c8-0596-4547-8ecd-45cc6a47aa4c",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Pulkit Kathuria <kevincobain2000@gmail.com>"
+    }
+  }
+}
