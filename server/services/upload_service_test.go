@@ -42,3 +42,23 @@ func TestArchiveDirs(t *testing.T) {
 		})
 	}
 }
+
+func TestArchiveDirsRejectsTraversal(t *testing.T) {
+	s := NewUploadService()
+	bad := [][3]string{
+		{"..", "r", "b"},
+		{"o", "..", "b"},
+		{"o", "r", ".."},
+		{"o/../..", "r", "b"},
+		{"", "r", "b"},
+	}
+	for _, b := range bad {
+		_, err := s.MakeArchiveDirs("../assets_testing/", b[0], b[1], b[2])
+		assert.Error(t, err, b)
+		assert.Error(t, s.RemoveArchiveDirs("../assets_testing/", b[0], b[1], b[2]), b)
+	}
+	// branch with slashes is still allowed
+	_, err := s.MakeArchiveDirs("../assets_testing/", "o", "r", "feature/x")
+	assert.NoError(t, err)
+	assert.NoError(t, s.RemoveArchiveDirs("../assets_testing/", "o", "r", "feature/x"))
+}

@@ -7,6 +7,9 @@ import (
 	"io/ioutil"
 	"log"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/rakutentech/code-coverage-dashboard/config"
 )
@@ -19,6 +22,11 @@ func NewGithubOAuthService() *GithubOAuthService {
 	return &GithubOAuthService{}
 }
 
+var (
+	safeGithubName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	safeCommitHash = regexp.MustCompile(`^[A-Fa-f0-9]{7,64}$`)
+)
+
 // VerifyGithubToken verifies the github token
 // /repos/:owner/:repo/statuses/commit_hash
 func (v *GithubOAuthService) VerifyGithubToken(api, token, orgName, repoName, commitHash string) error {
@@ -30,7 +38,22 @@ func (v *GithubOAuthService) VerifyGithubToken(api, token, orgName, repoName, co
 		return fmt.Errorf("github token is required")
 	}
 
-	url := fmt.Sprintf("%s/repos/%s/%s/statuses/%s", api, orgName, repoName, commitHash)
+	// The API endpoint is never taken from the request: it must match the
+	// server-configured GITHUB_API_URL, otherwise a caller could point
+	// verification at a server they control (auth bypass / SSRF).
+	allowed := strings.TrimRight(conf.GithubConfig.GithubApiURL, "/")
+	if allowed == "" {
+		return fmt.Errorf("github api url is not configured")
+	}
+	if strings.TrimRight(api, "/") != allowed {
+		return fmt.Errorf("github api url is not allowed")
+	}
+	if !safeGithubName.MatchString(orgName) || !safeGithubName.MatchString(repoName) ||
+		orgName == ".." || repoName == ".." || !safeCommitHash.MatchString(commitHash) {
+		return fmt.Errorf("invalid org, repo or commit hash")
+	}
+
+	url := fmt.Sprintf("%s/repos/%s/%s/statuses/%s", allowed, url.PathEscape(orgName), url.PathEscape(repoName), commitHash)
 	log.Print("url: ", url)
 
 	jsonStr := `{"state":"success", "context": "code coverage dashboard", "description": "code coverage authenticated"}`

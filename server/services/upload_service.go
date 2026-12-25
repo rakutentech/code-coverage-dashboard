@@ -2,10 +2,13 @@ package services
 
 import (
 	"bufio"
+	"fmt"
 	"io"
 	"log"
 	"mime/multipart"
 	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/c4milo/unpackit"
@@ -31,18 +34,52 @@ func NewUploadService() *UploadService {
 	return &UploadService{}
 }
 
-// RemoveArchiveDirs
-func (s *UploadService) RemoveArchiveDirs(assetsDir, orgName, repoName, branchName string) error {
-	// replace / with ; so that dirs are created correctly
+// safePathComponent allows only characters that cannot alter the path structure.
+var safePathComponent = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// buildArchiveDir validates the user supplied components and returns the
+// destination dir, guaranteed to be strictly inside assetsDir.
+func buildArchiveDir(assetsDir, orgName, repoName, branchName string) (string, error) {
+	if assetsDir == "" {
+		return "", fmt.Errorf("assets dir is not configured")
+	}
+	// replace / with ForwardSlashReplace so that dirs are created correctly
 	branchName = strings.Replace(branchName, "/", ForwardSlashReplace, -1)
 
-	log.Println("branchName: ", branchName)
+	for _, c := range []string{orgName, repoName, branchName} {
+		if c == "." || c == ".." || !safePathComponent.MatchString(c) {
+			return "", fmt.Errorf("invalid path component: %q", c)
+		}
+	}
 
-	// Destination Path where tar.gz file will be saved
 	dstDir := assetsDir + orgName + "/" + repoName + "/" + branchName
 
+	// defense in depth: ensure the resolved path stays inside assetsDir
+	absRoot, err := filepath.Abs(assetsDir)
+	if err != nil {
+		return "", err
+	}
+	absDst, err := filepath.Abs(dstDir)
+	if err != nil {
+		return "", err
+	}
+	rel, err := filepath.Rel(absRoot, absDst)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("path escapes assets dir")
+	}
+	return dstDir, nil
+}
+
+// RemoveArchiveDirs
+func (s *UploadService) RemoveArchiveDirs(assetsDir, orgName, repoName, branchName string) error {
+	dstDir, err := buildArchiveDir(assetsDir, orgName, repoName, branchName)
+	if err != nil {
+		log.Print("Error: ", err)
+		return err
+	}
+
 	// remove dir
-	err := os.RemoveAll(dstDir)
+	err = os.RemoveAll(dstDir)
 	if err != nil {
 		log.Print("Error: ", err)
 		return err
@@ -52,18 +89,16 @@ func (s *UploadService) RemoveArchiveDirs(assetsDir, orgName, repoName, branchNa
 
 // MakeArchiveDirs
 func (s *UploadService) MakeArchiveDirs(assetsDir, orgName, repoName, branchName string) (string, error) {
-	// replace / with ; so that dirs are created correctly
-	branchName = strings.Replace(branchName, "/", ForwardSlashReplace, -1)
-
-	log.Println("branchName: ", branchName)
-
-	// Destination Path where tar.gz file will be saved
-	dstDir := assetsDir + orgName + "/" + repoName + "/" + branchName
+	dstDir, err := buildArchiveDir(assetsDir, orgName, repoName, branchName)
+	if err != nil {
+		log.Print("Error: ", err)
+		return "", err
+	}
 
 	log.Println("dstDir: ", dstDir)
 
 	// remove dir
-	err := os.RemoveAll(dstDir)
+	err = os.RemoveAll(dstDir)
 	if err != nil {
 		log.Print("Error: ", err)
 		return "", err
